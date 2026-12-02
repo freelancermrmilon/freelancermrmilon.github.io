@@ -833,6 +833,15 @@
         .customer-card .card-phone { font-size: 12px; margin-top: 1px; }
         .customer-card .card-balance { font-size: 16px; }
         .mobile-card-list { gap: 7px; }
+        /* ===== Small-phone protection ===== */
+        .dt-1, .dt-2, .ub-n, .ub-name small, .tb-text, .tb-add, .card-balance, .chip, .lp-title { white-space: nowrap; }
+        .ub-n, .ub-name small { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .ub-name { min-width: 0; }
+        @media (max-width: 360px) {
+          .tb-text { font-size: 12px; }
+          .tb-add { padding: 10px 12px; font-size: 12px; }
+          .chip { padding: 8px 4px; font-size: 12px; }
+        }
     </style>
 </head>
 <body>
@@ -912,6 +921,7 @@
       <div class='dot-menu' id='bkDotMenu'>
         <button id='bkUpgradeBtn' onclick='bkCloseDot();bkShowUpgradeModal()' style='display:none'>💎 আপগ্রেড / প্ল্যান</button>
         <button id='bkAdminToggleBtn' onclick='bkCloseDot();bkToggleAdminPanel()' style='display:none'>👑 Admin প্যানেল</button>
+        <button onclick='bkCloseDot();bkOpenSize()'>🔠 স্ক্রিন / লেখার সাইজ</button>
         <button class='dm-out' onclick='bkCloseDot();bkSignOut()'>🚪 লগআউট</button>
       </div>
     </div>
@@ -1245,6 +1255,12 @@
 </div>
 
 <div class='bk-sync' id='bkSyncBanner'></div>
+<div class='bk-modal-overlay' id='bkSizeModal'><div class='bk-modal-box'>
+  <h3>🔠 স্ক্রিন / লেখার সাইজ</h3>
+  <div style='font-size:12px;color:#64748b;margin:-8px 0 10px'>ছোট ফোনে সবকিছু বড় লাগলে ছোট সাইজ বেছে নিন।</div>
+  <div id='bkSizeList' style='display:grid;gap:8px'></div>
+  <div class='bk-modal-row'><button class='btn-cancel' onclick='bkCloseModal("bkSizeModal")'>বন্ধ করুন</button></div>
+</div></div>
 <div class='bk-modal-overlay' id='bkDlg' style='z-index:10100'><div class='bk-modal-box'>
   <div id='bkDlgMsg' style='white-space:pre-wrap;font-size:15px;line-height:1.55;color:#111827;font-weight:600;padding:4px 2px 2px'></div>
   <div class='bk-modal-row'><button class='btn-cancel' id='bkDlgNo'>বাতিল</button><button class='btn-approve' id='bkDlgYes'>ঠিক আছে</button></div>
@@ -2368,6 +2384,25 @@ async function bkStockVoid(id) {
 }
 
 function bkOpenMenu() { document.getElementById('bkMenuModal').style.display = 'flex'; }
+var BK_SIZES = [['auto', '🤖 স্বয়ংক্রিয় (ফোনের মাপ অনুযায়ী)'], ['0.80', 'অতি ছোট — ৮০%'], ['0.86', 'ছোট — ৮৬%'], ['0.93', 'মাঝারি — ৯৩%'], ['1', 'স্বাভাবিক — ১০০%'], ['1.1', 'বড় — ১১০%']];
+function bkScalePref() { try { return localStorage.getItem('bkScale') || 'auto'; } catch (e) { return 'auto'; } }
+function bkApplyScale() {
+  var pref = bkScalePref(), w = window.innerWidth, z;
+  if (pref !== 'auto' && !isNaN(parseFloat(pref))) z = parseFloat(pref);
+  else z = w <= 330 ? 0.84 : (w <= 350 ? 0.88 : (w <= 375 ? 0.94 : 1));
+  document.body.style.zoom = z === 1 ? '' : z;
+}
+function bkOpenSize() {
+  var cur = bkScalePref();
+  document.getElementById('bkSizeList').innerHTML = BK_SIZES.map(function(x) {
+    var on = x[0] === cur;
+    return '<button class="btn-mini" style="justify-content:center;padding:11px;' + (on ? 'background:#1f4fd1;color:#fff;border-color:#1f4fd1' : '') + '" onclick="bkSetSize(\'' + x[0] + '\')">' + (on ? '✔ ' : '') + x[1] + '</button>';
+  }).join('');
+  document.getElementById('bkSizeModal').style.display = 'flex';
+}
+function bkSetSize(v) { try { localStorage.setItem('bkScale', v); } catch (e) {} bkApplyScale(); bkCloseModal('bkSizeModal'); bkToast('✅ সাইজ বদলানো হয়েছে'); }
+window.addEventListener('resize', bkApplyScale); bkApplyScale();
+
 function bkOpenDot() { document.getElementById('bkDotOverlay').classList.add('open'); document.getElementById('bkDotMenu').classList.add('open'); }
 function bkCloseDot() { document.getElementById('bkDotOverlay').classList.remove('open'); document.getElementById('bkDotMenu').classList.remove('open'); }
 function bkDueAlerts() {
