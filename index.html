@@ -941,7 +941,7 @@
       </div>
       <div class='bal-card'>
         <span class='badge' id='bkSubBadge' onclick='bkShowUpgradeModal()' style='cursor:pointer'>...</span>
-        <div class='bal-lbl'>মোট ব্যালেন্স</div>
+        <div class='bal-lbl'>বর্তমান ক্যাশ</div>
         <div class='bal-val' id='bkBalTotal'>০.০০৳</div>
         <div class='sc-bars'><i></i><i></i><i></i><i></i></div>
       </div>
@@ -1774,7 +1774,6 @@ function bkRenderSummary() {
     });
     if (ad) addN++; if (pd) payN++;
   });
-  var bt = document.getElementById('bkBalTotal'); if (bt) bt.textContent = bkFmt(due - adv) + '৳';
   document.getElementById('bkSummaryGrid').innerHTML =
     bkSumCard('sc-blue', BK_ICONS.wallet, 'মোট বাকি (পাবো)', bkFmt(due) + '৳', bkToBn(dueN) + ' জন', 'due') +
     bkSumCard('sc-purple', BK_ICONS.card, 'মোট জমা (দেবো)', bkFmt(adv) + '৳', bkToBn(advN) + ' জন', 'advance') +
@@ -2111,7 +2110,10 @@ function bkCashBalance() {
   return Math.round(c * 100) / 100;
 }
 
+function bkUpdateCashCard() { var bt = document.getElementById('bkBalTotal'); if (bt) bt.textContent = bkFmt(bkCashBalance()) + '৳'; }
+
 function bkRenderCash() {
+  bkUpdateCashCard();
   if (!document.getElementById('cbCash')) return;
   var today = bkTodayISO(), todayBn = new Date().toLocaleDateString('bn-BD');
   var tIn = 0, tOut = 0, per = {}, pay = 0, credit = 0;
