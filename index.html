@@ -1640,7 +1640,7 @@ async function bkUndoLast(id) {
   var c = bkCustomers.find(function(x) { return x.id === id; });
   if (!c) return;
   var h = (c.history || []).slice(), last = h[h.length - 1];
-  if (!last || last.type.indexOf('শুরু') >= 0 || last.type.indexOf('✅') >= 0 || last.saleId) {
+  if (!last || last.type.indexOf('শুরু') >= 0 || last.type.indexOf('✅') >= 0 || last.type.indexOf('জের') >= 0 || last.saleId) {
     return alert('বাতিল করার মতো লেনদেন নেই। (স্টক থেকে বিক্রি হলে স্টক ট্যাবের রিপোর্ট থেকে বাতিল করুন)');
   }
   if (!await bkConfirm('শেষ লেনদেন (' + last.type + ' ' + last.amount + '৳) বাতিল করবেন?')) return;
@@ -1798,12 +1798,12 @@ function bkTimeAgo(ts) {
 function bkGenReport(history, id) {
   if (!history || !history.length) return '<div style="font-size:13px;color:#9ca3af;text-align:center;padding:10px;">কোনো লেনদেন নেই</div>';
   var elId = 'bk-rep-' + id;
-  var html = '<button class="btn-history-toggle" onclick="document.getElementById(\'' + elId + '\').style.display=document.getElementById(\'' + elId + '\').style.display===\'block\'?\'none\':\'block\'">👁️ ইতিহাস দেখুন (' + bkToBn(history.length) + ')</button>';
+  var html = '<button class="btn-history-toggle" onclick="document.getElementById(\'' + elId + '\').style.display=document.getElementById(\'' + elId + '\').style.display===\'block\'?\'none\':\'block\'">👁️ ইতিহাস দেখুন (' + bkToBn(history.filter(function(x) { return !x.carry; }).length) + ')</button>';
   html += '<div id="' + elId + '" class="report-box">';
   history.forEach(function(h, i) {
-    var color = h.type.indexOf('বাকি') >= 0 ? '#ef4444' : (h.type.indexOf('জমা') >= 0 ? '#10b981' : '#6b7280');
+    var color = h.carry ? (h.amount > 0 ? '#ef4444' : (h.amount < 0 ? '#10b981' : '#6b7280')) : (h.type.indexOf('বাকি') >= 0 ? '#ef4444' : (h.type.indexOf('জমা') >= 0 ? '#10b981' : '#6b7280'));
     var note = h.note ? '<span class="report-note">' + bkEsc(h.note) + '</span>' : '';
-    html += '<div class="report-item"><span>' + bkToBn(i+1) + '. ' + bkEsc(h.date) + ' - ' + bkEsc(h.type) + ' ' + note + '</span><span style="color:' + color + ';font-weight:600">' + bkFmt(h.amount) + '৳</span></div>';
+    html += '<div class="report-item"><span>' + (h.carry ? '↩️' : bkToBn(i + (history[0] && history[0].carry ? 0 : 1)) + '.') + ' ' + bkEsc(h.date) + (h.date ? ' - ' : '') + bkEsc(h.type) + ' ' + note + '</span><span style="color:' + color + ';font-weight:600">' + bkFmt(Math.abs(h.amount)) + '৳</span></div>';
   });
   html += '</div>';
   return html;
@@ -1875,7 +1875,7 @@ function bkRenderCustomers() {
 
     var tr = document.createElement('tr');
     tr.innerHTML =
-      '<td><strong style="color:#111827">' + bkEsc(c.name) + '</strong><span class="time-badge">' + time + '</span>' + dueBadge + '<div style="margin-top:4px">' + bkGenReport(c.history, 'd-' + c.id) + '</div></td>' +
+      '<td><strong style="color:#111827">' + bkEsc(c.name) + '</strong><span class="time-badge">' + time + '</span>' + dueBadge + '<div style="margin-top:4px">' + bkGenReport(bkHistView(c), 'd-' + c.id) + '</div></td>' +
       '<td style="color:#4b5563;font-weight:500">' + bkEsc(c.phone) + '</td>' +
       '<td style="color:' + color + ';font-weight:700">' + amt + '৳ <br><small>(' + label + ')</small></td>' +
       '<td><div class="action-inputs">' +
@@ -2326,7 +2326,7 @@ function bkStockSell() {
   var sale = { productId: pr.id, name: pr.name, qty: qty, price: price, cost: Number(pr.buyPrice) || 0, total: total, mode: credit ? 'credit' : 'cash', date: today, ts: now };
   if (credit) {
     batch.update(base.collection('customers').doc(custId), { balance: bkFV.increment(total), lastUpdated: now,
-      history: bkFV.arrayUnion({ type: 'বাকি (+)', amount: total, note: note, date: bnToday, saleId: sRef.id, ts: now, k: bkUid() }) });
+      history: bkHistWrite(c, [{ type: 'বাকি (+)', amount: total, note: note, date: bnToday, saleId: sRef.id, ts: now, k: bkUid() }], bkR2((Number(c.balance) || 0) + total)) });
     sale.custId = custId; sale.custName = c.name || '';
   } else {
     var cashRef = base.collection('cashbox').doc();
@@ -2520,11 +2520,14 @@ function bkCpToggleHist() {
   if (show) { bkCpRenderHist(bkCustomers.find(function(x) { return x.id === bkCpId; })); el.scrollIntoView({ behavior: 'smooth' }); }
 }
 function bkCpRenderHist(c) {
-  var h = (c && c.history || []).slice().reverse();
-  document.getElementById('cpHistory').innerHTML = '<div class="cb-title">লেনদেনের ইতিহাস (' + bkToBn(h.length) + ')</div>' + (h.length ? h.map(function(x) {
-    var col = x.type.indexOf('বাকি') >= 0 ? '#dc2626' : (x.type.indexOf('জমা') >= 0 ? '#15803d' : '#6b7280');
-    return '<div class="cb-item"><div class="t">' + bkEsc(x.type) + (x.note ? ' · ' + bkEsc(x.note) : '') + '<small>' + bkEsc(x.date) + '</small></div><b style="color:' + col + '">' + bkFmt(x.amount) + '৳</b></div>';
-  }).join('') : '<div class="empty-msg">কোনো লেনদেন নেই</div>');
+  var v = bkHistView(c), n = v.filter(function(x) { return !x.carry; }).length, h = v.slice().reverse();
+  var hasCarry = v.length && v[0].carry;
+  document.getElementById('cpHistory').innerHTML = '<div class="cb-title">লেনদেনের ইতিহাস (' + bkToBn(n) + ')</div>' +
+    (hasCarry ? '<div style="font-size:11.5px;color:#64748b;margin:0 4px 6px">শুধু শেষ ১ বছরের লেনদেন দেখানো হচ্ছে। আগের হিসাব "পূর্বের জের"-এ মিলিয়ে ধরা আছে, ব্যালেন্স ঠিক আছে।</div>' : '') +
+    (h.length ? h.map(function(x) {
+      var col = x.carry ? (x.amount > 0 ? '#dc2626' : (x.amount < 0 ? '#15803d' : '#6b7280')) : (x.type.indexOf('বাকি') >= 0 ? '#dc2626' : (x.type.indexOf('জমা') >= 0 ? '#15803d' : '#6b7280'));
+      return '<div class="cb-item"><div class="t">' + bkEsc(x.type) + (x.note ? ' · ' + bkEsc(x.note) : '') + '<small>' + (x.carry ? (x.amount > 0 ? 'আগের বাকি' : (x.amount < 0 ? 'আগের জমা' : '')) : bkEsc(x.date)) + '</small></div><b style="color:' + col + '">' + bkFmt(Math.abs(x.amount)) + '৳</b></div>';
+    }).join('') : '<div class="empty-msg">কোনো লেনদেন নেই</div>');
 }
 
 function bkCpRemind() {
@@ -2553,7 +2556,7 @@ function bkApplyOps(id, ops, note, iso) {
   });
   var u = { balance: bkFV.increment(bkRound(delta)), lastUpdated: now }, settled = bal === 0;
   if (settled) { u.dueDate = ''; items.push({ type: '✅ হিসাব সমান', amount: 0, date: bn, note: 'হিসাব পরিশোধিত', ts: now + 9, k: bkUid() }); }
-  u.history = bkFV.arrayUnion.apply(bkFV, items);
+  u.history = bkHistWrite(c, items, bal);
   batch.update(ref, u); bkFire(batch.commit());
   return { settled: settled, name: c.name, bal: bal };
 }
@@ -2579,6 +2582,49 @@ async function bkCpSubmit() {
 
 var bkFV = firebase.firestore.FieldValue;
 function bkR2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+// ---- ১ বছরের ইতিহাস: পুরনো লেনদেন "পূর্বের জের"-এ মিশে যায়, ব্যালেন্স ঠিক থাকে ----
+var BK_HIST_DAYS = 365, BK_HIST_GRACE = 30, BK_HIST_MAX = 2500;
+function bkHistTs(h) {
+  var d = String(h.date || '').replace(/[০-৯]/g, function(ch) { return '০১২৩৪৫৬৭৮৯'.indexOf(ch); });
+  var m = d.match(/(\d{1,2})\D+(\d{1,2})\D+(\d{4})/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]).getTime();
+  return h.ts || null;
+}
+function bkHistNet(h) {
+  var t = h.type || '', a = Number(h.amount) || 0;
+  if (h.carry || t.indexOf('জের') >= 0) return a;
+  if (t.indexOf('জমা') >= 0) return -a;
+  if (t.indexOf('বাকি') >= 0) return a;
+  return 0;
+}
+// দেখানোর তালিকা: শেষ ১ বছরের লেনদেন + (থাকলে) একটি "পূর্বের জের" লাইন; জের = ব্যালেন্স − এক বছরের লেনদেনের যোগফল
+function bkHistView(c) {
+  var all = (c && c.history) || [], cutoff = Date.now() - BK_HIST_DAYS * 86400000, rec = [], hidden = false;
+  all.forEach(function(h) {
+    if ((h.type || '').indexOf('জের') >= 0) { hidden = true; return; }
+    var t = bkHistTs(h);
+    if (t !== null && t < cutoff) hidden = true; else rec.push(h);
+  });
+  var sum = 0; rec.forEach(function(h) { sum += bkHistNet(h); });
+  var carry = bkR2((Number(c && c.balance) || 0) - sum), out = [];
+  if (hidden || Math.abs(carry) > 0.004) out.push({ type: 'পূর্বের জের (১ বছরের আগের)', amount: carry, date: '', note: '', carry: true });
+  return out.concat(rec);
+}
+// লেখার সময় ইতিহাসের মান: সাধারণত শুধু যোগ (arrayUnion); পুরনো লেনদেন জমলে কেটে "জের"-এ মিলিয়ে দেয়
+function bkHistWrite(c, items, newBalance) {
+  var all = (c && c.history) || [], now = Date.now();
+  var cutoff = now - BK_HIST_DAYS * 86400000, hardCut = now - (BK_HIST_DAYS + BK_HIST_GRACE) * 86400000, oldFound = false;
+  all.forEach(function(h) { var t = bkHistTs(h); if (t !== null && t < hardCut && (h.type || '').indexOf('জের') < 0) oldFound = true; });
+  if (!oldFound && all.length + items.length <= BK_HIST_MAX) return bkFV.arrayUnion.apply(bkFV, items);
+  var rec = [];
+  all.forEach(function(h) { if ((h.type || '').indexOf('জের') >= 0) return; var t = bkHistTs(h); if (t !== null && t < cutoff) return; rec.push(h); });
+  rec = rec.concat(items);
+  if (rec.length > BK_HIST_MAX) rec = rec.slice(rec.length - BK_HIST_MAX);
+  var sum = 0; rec.forEach(function(h) { sum += bkHistNet(h); });
+  var carry = bkR2(newBalance - sum), out = [];
+  if (Math.abs(carry) > 0.004 || all.length > rec.length - items.length) out.push({ type: 'পূর্বের জের', amount: carry, date: '', note: '১ বছরের আগের হিসাব মিলিয়ে ধরা', ts: cutoff, k: bkUid(), carry: true });
+  return out.concat(rec);
+}
 function bkUid() { return Math.random().toString(36).slice(2, 8); }
 function bkFire(p) { if (p && p.catch) p.catch(function(e) { console.error(e); bkToast('⚠️ সংরক্ষণে সমস্যা: ' + (e && e.message || e)); }); }
 
